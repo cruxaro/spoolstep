@@ -1,0 +1,14 @@
+[package]
+name = "spoolstep"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A reversible bytecode runtime and terminal debugger"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "spoolstep"
+path = "src/main.rs"
