@@ -171,8 +171,16 @@ struct Debugger<'a> {
     program: &'a Program,
     source: &'a str,
     breakpoints: BTreeSet<usize>,
-    stopped_on: Option<usize>,
+    stopped_on: Option<Site>,
     budget: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Site {
+    depth: usize,
+    function: usize,
+    instruction: usize,
+    line: usize,
 }
 
 impl Debugger<'_> {
@@ -231,7 +239,12 @@ impl Debugger<'_> {
                 } else {
                     1
                 };
-                let count = argument.map_or(Ok(fallback), |value| positive(value, self.budget));
+                let limit = if command == "back" {
+                    DEFAULT_HISTORY
+                } else {
+                    self.budget
+                };
+                let count = argument.map_or(Ok(fallback), |value| positive(value, limit));
                 match count {
                     Ok(count) if command == "back" => {
                         self.stopped_on = None;
@@ -274,20 +287,23 @@ impl Debugger<'_> {
         check_breakpoints: bool,
         out: &mut impl Write,
     ) -> io::Result<()> {
-        let mut skip_line = self.stopped_on.take();
+        let mut bypass = self.stopped_on.take();
         for _ in 0..limit {
-            if let Some(instruction) = self.machine.next_instruction() {
-                if skip_line != Some(instruction.line) {
-                    skip_line = None;
-                }
+            if let Some(site) = self.site() {
                 if check_breakpoints
-                    && skip_line.is_none()
-                    && self.breakpoints.contains(&instruction.line)
+                    && bypass != Some(site)
+                    && self.breakpoints.contains(&site.line)
                 {
-                    self.stopped_on = Some(instruction.line);
-                    writeln!(out, "Breakpoint at line {}.", instruction.line)?;
+                    self.stopped_on = Some(site);
+                    writeln!(out, "Breakpoint at line {}.", site.line)?;
                     return self.location(out);
                 }
+                // Resume only within the current straight-line visit. A jump or
+                // a different frame can enter the same source line again.
+                bypass = (check_breakpoints && bypass == Some(site)).then_some(Site {
+                    instruction: site.instruction + 1,
+                    ..site
+                });
             }
             match self.machine.step() {
                 Ok(Step::Advanced) => {}
@@ -299,9 +315,21 @@ impl Debugger<'_> {
             }
         }
         if check_breakpoints {
+            self.stopped_on = bypass;
             writeln!(out, "Instruction limit reached.")?;
         }
         self.location(out)
+    }
+
+    fn site(&self) -> Option<Site> {
+        let frames = &self.machine.state().frames;
+        let frame = frames.last()?;
+        Some(Site {
+            depth: frames.len(),
+            function: frame.function,
+            instruction: frame.instruction,
+            line: self.machine.next_instruction()?.line,
+        })
     }
 
     fn location(&self, out: &mut impl Write) -> io::Result<()> {

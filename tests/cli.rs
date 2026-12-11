@@ -52,3 +52,24 @@ fn terminal_debugger_breaks_inspects_and_replays_the_program() {
     assert!(text.contains("Transcript []"));
     assert_eq!(text.matches("Transcript [5, 7, 9]").count(), 2);
 }
+
+#[test]
+fn same_line_loop_stops_again_and_rewind_has_its_own_limit() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/one-line.spool");
+    let mut child = Command::new(BIN)
+        .args(["debug", fixture, "--steps", "40"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "break 1\ncontinue\ncontinue\nstate\nback 100\nquit").unwrap();
+    drop(input);
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    let text = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(text.matches("Breakpoint at line 1.").count(), 2);
+    assert!(text.contains("n = 1"));
+    assert!(text.contains("of 100 instructions."));
+    assert!(text.contains("Step 0 | main +0"));
+}

@@ -65,7 +65,7 @@ pub struct Procedure {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum TokenKind {
-    Integer(i64),
+    Integer(u64),
     Word(String),
     Symbol(&'static str),
     End,
@@ -345,9 +345,11 @@ impl Parser {
             return Err(self.error("expression token limit exceeded"));
         }
         let token = self.take();
-        let line = token.line;
+        let mut line = token.line;
         let kind = match token.kind {
-            TokenKind::Integer(n) => ExpressionKind::Integer(n),
+            TokenKind::Integer(n) => ExpressionKind::Integer(
+                i64::try_from(n).map_err(|_| Error::new(line, "integer literal exceeds i64"))?,
+            ),
             TokenKind::Word(name) if !reserved(&name) => {
                 if self.symbol("(") {
                     let mut arguments = Vec::new();
@@ -368,6 +370,10 @@ impl Parser {
                     ExpressionKind::Local(name)
                 }
             }
+            TokenKind::Symbol("-") if self.peek().kind == TokenKind::Integer(1 << 63) => {
+                self.take();
+                ExpressionKind::Integer(i64::MIN)
+            }
             TokenKind::Symbol("-" | "!") => {
                 let op = if token.kind == TokenKind::Symbol("-") {
                     Unary::Negate
@@ -379,6 +385,7 @@ impl Parser {
             TokenKind::Symbol("(") => {
                 let inner = self.expression(0, depth + 1)?;
                 self.expect(")")?;
+                line = inner.line;
                 inner.kind
             }
             _ => return Err(Error::new(line, "expected an expression")),

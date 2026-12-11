@@ -157,3 +157,16 @@ fn compiler_checks_scopes_calls_and_bounded_syntax() {
             .contains("nesting limit")
     );
 }
+
+#[test]
+fn signed_literal_and_parenthesized_trap_keep_their_meaning() {
+    let program = compile("fn main() { return -9223372036854775808; }").unwrap();
+    let mut vm = Machine::new(&program, vec![], 8).unwrap();
+    assert_eq!(run(&mut vm, 8), Value::Integer(i64::MIN));
+    assert!(compile("fn main() { return 9223372036854775808; }").is_err());
+
+    let program = compile("fn main() { return (\n  1 / 0\n); }").unwrap();
+    let mut vm = Machine::new(&program, vec![], 8).unwrap();
+    let failure = (0..8).find_map(|_| vm.step().err()).unwrap();
+    assert_eq!(failure.line, 2);
+}
