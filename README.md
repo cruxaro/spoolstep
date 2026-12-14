@@ -4,12 +4,13 @@ Spoolstep compiles a small language to stack bytecode and runs it in a reversibl
 
 ## Install and run
 
+[Download a v0.1.0 binary and SHA-256 manifest](https://github.com/cruxaro/spoolstep/releases/tag/v0.1.0), or build from source below.
+
 Use stable Rust 1.85 or later. The runtime has no third-party dependencies.
 
-Sign in to GitHub CLI with an account that has access to the private repository.
 
 ~~~sh
-gh repo clone cruxaro/spoolstep
+git clone https://github.com/cruxaro/spoolstep.git
 cd spoolstep
 cargo install --locked --path .
 spoolstep run examples/intervals.spool --input 3,0,5,1,7,0,4
